@@ -1,68 +1,25 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useRef, useCallback} from 'react';
 import {useNavigate} from "react-router-dom";
 import Handsontable from 'handsontable';
 import * as XLSX from 'xlsx';
-// import 'handsontable/dist/handsontable.min.css';
+import 'handsontable/dist/handsontable.min.css';
+
+interface MergeInterface {
+  row: number,
+  col: number,
+  rowspan: number,
+  colspan: number
+}
+const pastelColors = ['#FFB7B2', '#E2F0CB', '#C7CEEA', '#FF9AA2', '#B39EB5', '#FFDAC1', '#B5EAD7', '#FDFD96', '#FFB347', '#77DD77'];
+const isLogin = true; // temp
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
-  const isLogin = true; // temp
-  let hotInstance: Handsontable | null = null;
-  const pastelColors = ['#FFB7B2', '#E2F0CB', '#C7CEEA', '#FF9AA2',
-    '#B39EB5', '#FFDAC1', '#B5EAD7', '#FDFD96',
-    '#FFB347', '#77DD77'];
-  const codeArray: string[] = [];
-
-  function customRenderer(instance, td, row, col, prop, value, cellProperties) {
-    Handsontable.renderers.TextRenderer.apply(this, arguments);
-
-    if (row > 0 && col > 0 && value && String(value).trim() !== "") {
-      const valueArray = String(value).split("\n");
-      const code = valueArray[0]?.trim();
-
-      // Color mapping logic
-      if (!codeArray.includes(code)) codeArray.push(code);
-      const colorIndex = codeArray.indexOf(code) % pastelColors.length;
-
-      td.style.backgroundColor = pastelColors[colorIndex];
-      td.style.verticalAlign = 'middle';
-      td.style.textAlign = 'center';
-      // td.style.whiteSpace = 'nowrap';
-      td.style.overflow = 'hidden';
-
-      td.innerText = valueArray[2] ? valueArray[2].trim() : "";
-    } else {
-      td.style.backgroundColor = "";
-    }
-  }
-
-  function handleCellClick(data: string) {
-    if (!data) return;
-    const dataArray = String(data).trim().split("\n");
-    console.log("Details:", {
-      code: dataArray[0],
-      professor: dataArray[1],
-      subject: dataArray[2],
-      location: dataArray[3]
-    });
-  }
-
-
-  interface MergeInterface {
-    row: number,
-    col: number,
-    rowspan: number,
-    colspan: number
-  }
-
+  const hotInstanceRef = useRef<Handsontable | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const codeArrayRef = useRef<string[]>([]);
   const [table, setTable] = useState<string[][]>();
   const [merge, setMerge] = useState<MergeInterface[]>();
-
-  useEffect(() => {
-    if (!isLogin) {
-      navigate('/login')
-    }
-  }, [navigate, isLogin]);
 
   const inputFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -113,7 +70,12 @@ const Dashboard: React.FC = () => {
 
         // 4. Column Filtering (A, B, D, F, H, J)
         const keep = [0, 1, 3, 5, 7, 9];
-        const jsonData = trimmedData.map(row => keep.map(idx => row[idx] || ""));
+        const jsonData = trimmedData.map((row) => {
+          const newRow = keep.map(idx => row[idx] || "");
+          newRow[0] = newRow[0].substring(0,5);
+          return newRow;
+        });
+        console.table(jsonData);
 
         // 5. Merge Calculation with Clamping
         const mergeCells: MergeInterface[] = [];
@@ -121,7 +83,7 @@ const Dashboard: React.FC = () => {
           worksheet['!merges'].forEach(m => {
             const rStart = m.s.r - 3;
             const rEnd = Math.min(m.e.r - 3, trimmedData.length - 1);
-            if (rStart >= 0 && rStart <= rEnd && Object.hasOwn(colMap, m.s.c)) {
+            if (rStart >= 0 && rStart <= rEnd && m.s.c !== 0 && Object.hasOwn(colMap, m.s.c)) {
               const rSpan = rEnd - rStart + 1;
               if (rSpan > 1) {
                 mergeCells.push({row: rStart, col: colMap[m.s.c], rowspan: rSpan, colspan: 1});
@@ -129,6 +91,7 @@ const Dashboard: React.FC = () => {
             }
           });
         }
+
         // jsonData, mergeCells be로 보내기
         // console.log(mergeCells);
         setTable(jsonData);
@@ -137,56 +100,157 @@ const Dashboard: React.FC = () => {
     }
     reader.readAsArrayBuffer(file);
   }
-  const showTable = () => {
-    const container = document.getElementById("excel-grid");
-    if (hotInstance) hotInstance.destroy();
-    codeArray = []; // Reset color mapping for new file
 
-    hotInstance = new Handsontable(container, {
+  const customRenderer = useCallback(
+      (instance: Handsontable, td: HTMLTableCellElement, row: number, col: number, prop: string | number, value: unknown, cellProperties: Handsontable.CellProperties) => {
+        Handsontable.renderers.TextRenderer(instance, td, row, col, prop, value, cellProperties);
+
+        td.style.whiteSpace = 'normal';
+        td.style.wordBreak = 'break-all';
+        td.style.fontSize = '0.7rem';
+        td.style.lineHeight = '1.1';
+        td.style.verticalAlign = 'middle';
+        td.style.textAlign = 'center';
+
+        if (row > 0 && col > 0 && value && String(value).trim() !== "") {
+          const valueArray = String(value).split("\n");
+          const code = valueArray[0]?.trim();
+
+          if (!codeArrayRef.current.includes(code)) codeArrayRef.current.push(code);
+          const colorIndex = codeArrayRef.current.indexOf(code) % pastelColors.length;
+
+          td.style.backgroundColor = pastelColors[colorIndex];
+          td.style.color = "black";
+          td.style.overflow = 'hidden';
+
+          td.innerHTML = `<div class="line-clamp-4">${valueArray[2]}</div>`;
+
+        } else {
+          td.style.backgroundColor = "#252525";
+          td.style.color = "#5E5E5E";
+        }
+      }, [])
+
+  function handleCellClick(data: string) {
+    if (!data) return;
+    const dataArray = String(data).trim().split("\n");
+    console.log("Details:", {
+      code: dataArray[0],
+      professor: dataArray[1],
+      subject: dataArray[2],
+      location: dataArray[3]
+    });
+  }
+
+  const showTable = useCallback(() => {
+    // 1. 컨테이너가 없거나 데이터가 없으면 중단
+    if (!containerRef.current || !table) return;
+    if (hotInstanceRef.current) hotInstanceRef.current.destroy();
+    codeArrayRef.current = [];
+
+    // 2. 현재 브라우저가 렌더링한 부모의 '진짜' 높이와 너비를 가져옴
+    const parentWidth = containerRef.current.offsetWidth;
+    const parentHeight = containerRef.current.offsetHeight;
+    const rowCount = table.length;
+
+    hotInstanceRef.current = new Handsontable(containerRef.current, {
       data: table,
       mergeCells: merge,
       rowHeaders: false,
       colHeaders: false,
       stretchH: 'all',
+
+      // 3. 고정값이 아닌 변수를 할당
+      width: parentWidth,
+      height: parentHeight,
+
       autoColumnSize: false,
-      autoRowSize: true,
+      autoRowSize: false,
       wordWrap: true,
-      colWidths: 100,
-      rowHeights: 40,
-      height: 'auto',
-      cells: () => ({renderer: customRenderer}),
+
+      // 4. (현재 부모 높이 / 행 개수)로 행 높이 균등 배분
+      rowHeights: rowCount > 0 ? (parentHeight ) / rowCount : 30,
+      colWidths: parentWidth/6,
+
+      cells: () => ({ renderer: customRenderer }),
+      readOnly: true,
+      disableVisualSelection: true,
       afterSelectionEnd: (row, col) => {
-        const val = hotInstance.getDataAtCell(row, col);
+        const val = hotInstanceRef.current?.getDataAtCell(row, col);
         if (val) handleCellClick(val);
       },
       licenseKey: 'non-commercial-and-evaluation'
     });
-  };
+  }, [table, merge, customRenderer]);
+
+  const timeTableDropDown = () => {
+
+  }
+
+  const settingsDropDown = () => {
+
+  }
 
 
-}
+
+
+
+  useEffect(() => {
+    if (table && table.length > 0) {
+      showTable();
+    }
+  }, [table, merge, showTable]);
+  useEffect(() => {
+    const handleResize = () => {
+      if (table) showTable();
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [table, showTable]);
+  useEffect(() => {
+    if (!isLogin) {
+      navigate('/login')
+    }
+    return () => {
+      if (hotInstanceRef.current && !hotInstanceRef.current.isDestroyed) {
+        hotInstanceRef.current.destroy()
+      }
+    }
+  }, [navigate]);
 
 
   return (
-      <div id="topContainer" className="flex flex-col min-h-dvh w-full bg-notion text-white">
-        <header id="containerTop" className="flex flex-row w-full h-min justify-between p-3 border">
+      <div id="topContainer" className="flex flex-col h-dvh w-full bg-notion text-white overflow-hidden">
+        <header id="containerTop" className="flex flex-row w-full h-min justify-between p-3 border border-gray-border">
           <div id="topLeft" className="flex flex-row gap-1">
-            <input type="file" id="inputFile" accept=".xls, .xlsx" className="hidden" onChange={inputFile}/>
-            <label htmlFor="inputFile"
-                   className="cursor-pointer px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors inline-block">
-              Upload File
-            </label>
+            {/*<input type="file" id="inputFile" accept=".xls, .xlsx" className="hidden" onChange={inputFile}/>*/}
+            {/*<label htmlFor="inputFile"*/}
+            {/*       className="cursor-pointer px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors inline-block">*/}
+            {/*  Upload File*/}
+            {/*</label>*/}
             {/* button, select timetble or import timetable or delete timetable */}
-            <p>location</p>
-            {/*<button onClick={showTable}>showTable</button>*/}
+            <button
+                onClick={timeTableDropDown}
+                className="border rounded-lg px-2"
+            >
+              Select Time Table
+            </button>
+            {/*<p>location</p>*/}
           </div>
-          <div id="topRight" className="flex flex-row gap-1">settings</div>
+          <div id="topRight" className="flex flex-row gap-1">
+            <button
+                onClick={settingsDropDown}
+                className="border rounded-lg px-2"
+            >Settings</button>
+          </div>
         </header>
-        <div id="containerBottom" className="flex flex-row flex-1 border border-red-300">
-          <div id="bottomLeft" className="flex flex-2 border border-yellow-300">
-            <div id="excel-grid"></div>
+        <div id="containerBottom" className="flex flex-row flex-1 overflow-hidden border border-gray-border">
+          <div id="bottomLeft" className="relative flex-2 border border-gray-border h-full overflow-hidden">
+            <div ref={containerRef} id="excel-grid" className="w-full h-full overflow-hidden">
+
+            </div>
           </div>
-          <div id="bottomRight" className="flex flex-7 border border-blue-300">;lkj</div>
+          <div id="bottomRight" className="flex flex-7 border border-gray-border overflow-hidden">;lkj</div>
         </div>
       </div>
   )
