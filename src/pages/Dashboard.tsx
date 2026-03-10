@@ -5,6 +5,8 @@ import * as XLSX from 'xlsx';
 import 'handsontable/dist/handsontable.min.css';
 import DropDown from "../components/DropDown.tsx";
 
+// import BlockNote from "../components/BlockNote.tsx";
+
 interface MergeInterface {
   row: number,
   col: number,
@@ -13,9 +15,23 @@ interface MergeInterface {
 }
 
 interface TTArrayInterface {
-  id: number;
-  label: string;
+  id?: number;
+  label?: string;
+  table?: string[][];
+  merge?: MergeInterface[];
 }
+
+interface SubjectInterface {
+  id?: number,
+  name?: string
+}
+
+interface DocInterface {
+  id?: number,
+  title?: string,
+  body?: string
+}
+
 
 const pastelColors = ['#FFB7B2', '#E2F0CB', '#C7CEEA', '#FF9AA2', '#B39EB5', '#FFDAC1', '#B5EAD7', '#FDFD96', '#FFB347', '#77DD77'];
 const isLogin = true; // temp
@@ -26,12 +42,15 @@ const Dashboard: React.FC = () => {
   const hotInstanceRef = useRef<Handsontable | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const codeArrayRef = useRef<string[]>([]);
-  const [table, setTable] = useState<string[][]>();
-  const [merge, setMerge] = useState<MergeInterface[]>();
   const [isSelectTTOpen, setIsSelectTTOpen] = useState(false);
   const [ttArray, setTtArray] = useState<TTArrayInterface[]>([
     {id: 0, label: "Create New Time Table"}
   ]);
+  const [subjectArray, setSubjectArray] = useState<SubjectInterface[]>();
+  const [docArray, setDocArray] = useState<DocInterface[]>();
+  const [currentTT, setCurrentTT] = useState<TTArrayInterface>({id: 0, label: "Create New Time Table"});
+  const [currentSubject, setCurrentSubject] = useState<SubjectInterface>();
+  const [currentDoc, setCurrentDoc] = useState<DocInterface>();
 
   const inputFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -111,7 +130,6 @@ const Dashboard: React.FC = () => {
           });
         }
 
-        let newTT: TTArrayInterface;
         fetch("http://localhost:3000/api/timetable/post", {
           method: "POST",
           headers: {
@@ -125,20 +143,19 @@ const Dashboard: React.FC = () => {
             subjectNames: Array.from(subjectSet)
           })
         }).then(t => t.json()).then(t => {
-          newTT = {
+          const newTT: TTArrayInterface = {
             id: t.id,
-            label: t.name
-          }
+            label: t.name,
+            table: t.timeTable,
+            merge: t.merge
+          };
+          setTtArray(prev => [
+            ...prev.slice(0, -1),
+            newTT,
+            ...prev.slice(-1)
+          ])
+          setCurrentTT(newTT);
         })
-
-        setTtArray(prev => [
-          ...prev.slice(0, -1),
-          newTT,
-          ...prev.slice(-1)
-        ])
-
-        setTable(jsonData);
-        setMerge(mergeCells);
       }
     }
     reader.readAsArrayBuffer(file);
@@ -173,31 +190,62 @@ const Dashboard: React.FC = () => {
     }
   }, [])
 
-  function handleCellClick(data: string) {
+  const handleCellClick = useCallback((data: string) => {
     if (!data) return;
     const dataArray = String(data).trim().split("\n");
-    console.log("Details:", {
-      code: dataArray[0],
-      professor: dataArray[1],
-      subject: dataArray[2],
-      location: dataArray[3]
-    });
+    const subject = dataArray[2].trim();
+    console.log(subject);
+    console.table(subjectArray);
+    const subjectId = subjectArray?.find(item => item.name === subject)?.id;
+
+    setCurrentSubject({
+      id: subjectId as number,
+      name: subject
+    })
+
+    setCurrentDoc({});
+
+    fetch(`http://localhost:3000/api/doc/get?subjectId=${subjectId}`)
+        .then(t => t.json())
+        .then(t => {
+          setDocArray(t)
+        })
+
+  }, [subjectArray])
+
+
+  function docCreate(title: string) {
+    fetch(`http://localhost:3000/api/doc/post`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        subjectId: currentSubject?.id,
+        title: title
+      })
+    }).then(t => t.json()).then(t => {
+      setCurrentDoc({
+        id: t.id,
+        title: title
+      })
+    })
   }
 
   const showTable = useCallback(() => {
     // 1. 컨테이너가 없거나 데이터가 없으면 중단
-    if (!containerRef.current || !table) return;
+    if (!containerRef.current || !currentTT.table) return;
     if (hotInstanceRef.current) hotInstanceRef.current.destroy();
     codeArrayRef.current = [];
 
     // 2. 현재 브라우저가 렌더링한 부모의 '진짜' 높이와 너비를 가져옴
     const parentWidth = containerRef.current.offsetWidth;
     const parentHeight = containerRef.current.offsetHeight;
-    const rowCount = table.length;
+    const rowCount = currentTT.table.length;
 
     hotInstanceRef.current = new Handsontable(containerRef.current, {
-      data: table,
-      mergeCells: merge,
+      data: currentTT.table,
+      mergeCells: currentTT.merge,
       rowHeaders: false,
       colHeaders: false,
       stretchH: 'all',
@@ -223,14 +271,24 @@ const Dashboard: React.FC = () => {
       },
       licenseKey: 'non-commercial-and-evaluation'
     });
-  }, [table, merge, customRenderer]);
-
+  }, [currentTT, customRenderer, handleCellClick]);
 
   const ttDropDownSelect = (id: number) => {
     if (id === 0) {
       ttCreate();
     } else {
+      const target = ttArray.find(item => item.id === id);
 
+      fetch(`http://localhost:3000/api/subject/get?timeTableId=${id}`)
+          .then(t => t.json())
+          .then(t => {
+            console.log(t)
+            setSubjectArray(t)
+          })
+
+      if (target && target.table && target.merge) {
+        setCurrentTT(target);
+      }
     }
   }
 
@@ -246,8 +304,9 @@ const Dashboard: React.FC = () => {
     input.click();
   }
 
-  const logout = () => {
-
+  const handleDocClick = (id: number) => {
+    const doc = docArray.find(item => item.id === id);
+    setCurrentDoc(doc);
   }
 
   useEffect(() => {
@@ -256,32 +315,35 @@ const Dashboard: React.FC = () => {
         const response = await fetch(`http://localhost:3000/api/timetable/get?userId=${userId}`);
         const data = await response.json();
 
-        setTtArray(prev => [
-          ...data.map((item: { id: number; name: string; }) => ({id: item.id, label: item.name})),
-          ...prev.slice(-1)
+        setTtArray([
+          ...data.map((item: {
+            id: number;
+            name: string;
+            timeTable: string;
+            merge: string;
+          }) => ({id: item.id, label: item.name, table: JSON.parse(item.timeTable), merge: JSON.parse(item.merge)})),
+          {id: 0, label: "Create New Time Table"}
         ]);
+
       } catch (error) {
         console.error("데이터 로드 실패:", error);
       }
     }
 
-    getTimeTable()
-
+    getTimeTable();
   }, []);
-
-
   useEffect(() => {
-    if (table && table.length > 0) {
+    if (currentTT.table && currentTT.table.length > 0) {
       showTable();
     }
-  }, [table, merge, showTable]);
+  }, [currentTT, showTable]);
   useEffect(() => {
     const handleResize = () => {
-      if (table) showTable();
+      if (currentTT.table) showTable();
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [table, showTable]);
+  }, [currentTT, showTable]);
   useEffect(() => {
     if (!isLogin) {
       navigate('/login')
@@ -296,7 +358,8 @@ const Dashboard: React.FC = () => {
 
   return (
       <div id="topContainer" className="flex flex-col h-dvh w-full bg-notion text-white overflow-hidden">
-        <header id="containerTop" className="flex flex-row w-full h-min justify-between p-3 border border-gray-border">
+        <header id="containerTop"
+                className="flex flex-row w-full h-min justify-between p-3 border border-gray-border">
           <div id="topLeft" className="flex flex-row gap-1">
             <div className="relative">
               <button
@@ -313,13 +376,13 @@ const Dashboard: React.FC = () => {
             </div>
             {/*<p>location</p>*/}
           </div>
-          <div id="topRight" className="flex flex-row gap-1">
-            <button
-                onClick={logout}
-                className="border rounded-lg px-2"
-            >Logout
-            </button>
-          </div>
+          {/*<div id="topRight" className="flex flex-row gap-1">*/}
+          {/*  <button*/}
+          {/*      onClick={logout}*/}
+          {/*      className="border rounded-lg px-2"*/}
+          {/*  >Logout*/}
+          {/*  </button>*/}
+          {/*</div>*/}
         </header>
         <div id="containerBottom" className="flex flex-row flex-1 overflow-hidden border border-gray-border">
           <div id="bottomLeft" className="relative flex-2 border border-gray-border h-full overflow-hidden">
@@ -327,7 +390,10 @@ const Dashboard: React.FC = () => {
 
             </div>
           </div>
-          <div id="bottomRight" className="flex flex-7 border border-gray-border overflow-hidden">;lkj</div>
+          <div id="bottomRight" className="flex flex-7 border border-gray-border overflow-hidden bg-blocknote">
+
+            {/*<BlockNote></BlockNote>*/}
+          </div>
         </div>
       </div>
   )
