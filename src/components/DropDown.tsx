@@ -1,12 +1,9 @@
-interface Option {
-  id: number;
-  label: string;
-}
+import type {TTArrayInterface} from "../pages/Dashboard.tsx";
 
 interface DropDownProps {
   onSelect: (id: number) => void;
   onClose: () => void;
-  options: Option[];
+  options: TTArrayInterface[];
   isOpen: boolean;
   leftOrRight: boolean;
 }
@@ -22,7 +19,7 @@ function DropDown({ onSelect, onClose, options, isOpen, leftOrRight }: DropDownP
                   return (
                       <li key={id} role="none" >
                         <button
-                            onClick={() => {onSelect(id); onClose(); }}
+                            onClick={() => {onSelect(id as number); onClose(); }}
                             className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900 active:bg-gray-200"
                             role="menuitem"
                         >

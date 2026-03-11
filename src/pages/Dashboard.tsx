@@ -4,6 +4,7 @@ import Handsontable from 'handsontable';
 import * as XLSX from 'xlsx';
 import 'handsontable/dist/handsontable.min.css';
 import DropDown from "../components/DropDown.tsx";
+import BlockNote from "../components/BlockNote.tsx";
 
 // import BlockNote from "../components/BlockNote.tsx";
 
@@ -14,7 +15,7 @@ interface MergeInterface {
   colspan: number
 }
 
-interface TTArrayInterface {
+export interface TTArrayInterface {
   id?: number;
   label?: string;
   table?: string[][];
@@ -47,10 +48,42 @@ const Dashboard: React.FC = () => {
     {id: 0, label: "Create New Time Table"}
   ]);
   const [subjectArray, setSubjectArray] = useState<SubjectInterface[]>();
-  const [docArray, setDocArray] = useState<DocInterface[]>();
+  const [docArray, setDocArray] = useState<DocInterface[]>([
+    {id: 0, title: "Create New..."}
+  ]);
   const [currentTT, setCurrentTT] = useState<TTArrayInterface>({id: 0, label: "Create New Time Table"});
   const [currentSubject, setCurrentSubject] = useState<SubjectInterface>();
   const [currentDoc, setCurrentDoc] = useState<DocInterface>();
+
+  const ttDropDownSelect = (id: number) => {
+    if (id === 0) {
+      ttCreate();
+    } else {
+      const target = ttArray.find(item => item.id === id);
+
+      fetch(`http://localhost:3000/api/subject/get?timeTableId=${id}`)
+          .then(t => t.json())
+          .then(t => {
+            setSubjectArray(t)
+          })
+
+      if (target && target.table && target.merge) {
+        setCurrentTT(target);
+      }
+    }
+  }
+
+  const ttCreate = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.xls, .xlsx';
+
+    input.onchange = (e: Event) => {
+      inputFile(e as unknown as React.ChangeEvent<HTMLInputElement>);
+    };
+
+    input.click();
+  }
 
   const inputFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -129,6 +162,7 @@ const Dashboard: React.FC = () => {
             }
           });
         }
+        const name = prompt("Enter the time table name:") as string;
 
         fetch("http://localhost:3000/api/timetable/post", {
           method: "POST",
@@ -137,7 +171,7 @@ const Dashboard: React.FC = () => {
           },
           body: JSON.stringify({
             userId: userId,
-            name: "test",
+            name: name,
             timeTable: jsonData,
             merge: mergeCells,
             subjectNames: Array.from(subjectSet)
@@ -191,10 +225,9 @@ const Dashboard: React.FC = () => {
   }, [])
 
   const handleCellClick = useCallback((data: string) => {
-    if (!data) return;
+    if (!data.trim()) return;
     const dataArray = String(data).trim().split("\n");
     const subject = dataArray[2].trim();
-    console.log(subject);
     console.table(subjectArray);
     const subjectId = subjectArray?.find(item => item.name === subject)?.id;
 
@@ -208,29 +241,13 @@ const Dashboard: React.FC = () => {
     fetch(`http://localhost:3000/api/doc/get?subjectId=${subjectId}`)
         .then(t => t.json())
         .then(t => {
-          setDocArray(t)
+          setDocArray([
+            {id: 0, title: "Create New..."},
+            ...t
+          ])
         })
 
   }, [subjectArray])
-
-
-  function docCreate(title: string) {
-    fetch(`http://localhost:3000/api/doc/post`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        subjectId: currentSubject?.id,
-        title: title
-      })
-    }).then(t => t.json()).then(t => {
-      setCurrentDoc({
-        id: t.id,
-        title: title
-      })
-    })
-  }
 
   const showTable = useCallback(() => {
     // 1. 컨테이너가 없거나 데이터가 없으면 중단
@@ -273,41 +290,57 @@ const Dashboard: React.FC = () => {
     });
   }, [currentTT, customRenderer, handleCellClick]);
 
-  const ttDropDownSelect = (id: number) => {
-    if (id === 0) {
-      ttCreate();
-    } else {
-      const target = ttArray.find(item => item.id === id);
+  const docCreate = () => {
+    const title = prompt("Enter the document title:");
+    fetch(`http://localhost:3000/api/doc/post`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        subjectId: currentSubject?.id,
+        docTitle: title
+      })
+    }).then(t => t.json()).then(t => {
+      setCurrentDoc({
+        id: t.id,
+        title: title as string
+      })
+    })
+  };
 
-      fetch(`http://localhost:3000/api/subject/get?timeTableId=${id}`)
-          .then(t => t.json())
-          .then(t => {
-            console.log(t)
-            setSubjectArray(t)
-          })
-
-      if (target && target.table && target.merge) {
-        setCurrentTT(target);
-      }
+  const handleDocClick = (id: number) => {
+    if (id === 0) docCreate()
+    else {
+      const doc = docArray.find(item => item.id === id);
+      setCurrentDoc(doc);
     }
   }
 
-  const ttCreate = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.xls, .xlsx';
+  const handleLocationTableClick = () => {
+    setCurrentDoc({});
+    setCurrentSubject({});
+  };
 
-    input.onchange = (e: Event) => {
-      inputFile(e as unknown as React.ChangeEvent<HTMLInputElement>);
-    };
+  const handleLocationSubjectClick = () => {
+    setCurrentDoc({});
+  };
 
-    input.click();
-  }
+  const handleUpdateDoc = async (docId: number, body: string) => {
+    try {
+      const response = await fetch(`http://localhost:3000/api/doc/update`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ docId, body })
+      });
 
-  const handleDocClick = (id: number) => {
-    const doc = docArray.find(item => item.id === id);
-    setCurrentDoc(doc);
-  }
+      if (response.ok) {
+        console.log("자동 저장 성공");
+      }
+    } catch (error) {
+      console.error("문서 저장 중 에러 발생:", error);
+    }
+  };
 
   useEffect(() => {
     const getTimeTable = async () => {
@@ -330,7 +363,7 @@ const Dashboard: React.FC = () => {
       }
     }
 
-    getTimeTable();
+    getTimeTable().catch(e => console.error(e));
   }, []);
   useEffect(() => {
     if (currentTT.table && currentTT.table.length > 0) {
@@ -374,7 +407,23 @@ const Dashboard: React.FC = () => {
                 setIsSelectTTOpen(false)
               }} options={ttArray} isOpen={isSelectTTOpen} leftOrRight={false}/>
             </div>
-            {/*<p>location</p>*/}
+            <div className="flex flex-row">
+              {!!(currentTT && currentTT.id) && (<button className="flex items-center" onClick={handleLocationTableClick}>{currentTT.label}</button>)}
+              {!!(currentSubject?.id && currentSubject.id + 1) && (
+                  <>
+                    <div>/</div>
+                    <button className="flex items-center" onClick={handleLocationSubjectClick}>{currentSubject?.name}</button>
+                  </>
+              )}
+              {!!(currentDoc?.id && currentDoc.id + 1) && (
+                  <>
+                    <div>/</div>
+                    <button className="flex items-center">{currentDoc.title}</button>
+                  </>
+              )}
+            </div>
+
+
           </div>
           {/*<div id="topRight" className="flex flex-row gap-1">*/}
           {/*  <button*/}
@@ -387,12 +436,29 @@ const Dashboard: React.FC = () => {
         <div id="containerBottom" className="flex flex-row flex-1 overflow-hidden border border-gray-border">
           <div id="bottomLeft" className="relative flex-2 border border-gray-border h-full overflow-hidden">
             <div ref={containerRef} id="excel-grid" className="w-full h-full overflow-hidden">
-
             </div>
           </div>
           <div id="bottomRight" className="flex flex-7 border border-gray-border overflow-hidden bg-blocknote">
-
-            {/*<BlockNote></BlockNote>*/}
+            {!currentDoc?.id && (
+                <>
+                  {!!currentSubject?.id && (
+                      <div className="flex flex-col w-full h-full items-start p-3 gap-1">
+                        {docArray.map(v => {
+                          return <button key={v.id} onClick={() => handleDocClick(v.id as number)}>{v.title}</button>;
+                        })}
+                      </div>
+                  )}
+                </>
+            )}
+            {!!currentDoc?.id && (
+                <>
+                  <BlockNote
+                      key={currentDoc.id}
+                      initialData={currentDoc.body || ""}
+                      onSave={(content) => handleUpdateDoc(currentDoc.id as number, content)}
+                  ></BlockNote>
+                </>
+            )}
           </div>
         </div>
       </div>

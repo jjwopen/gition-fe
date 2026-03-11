@@ -28,7 +28,6 @@ const Login: React.FC = () => {
         .endOfLine()
     if (!emailRegex.test(email)) return alert("Write the correct address.")
 
-    // 여기에 백엔드 API 호출 로직이 들어갑니다.
     console.log(`${email}로 코드를 보냈습니다.`);
     /* temp */
     let temp = '';
@@ -46,6 +45,7 @@ const Login: React.FC = () => {
     /* temp */
     if (code === tempCode) {
       console.log("success");
+      navigate('/dashboard')
     } else {
       alert("The verification code is incorrect.");
       setCode("");
@@ -91,6 +91,7 @@ const Login: React.FC = () => {
                         className="border-2 border-green-500 rounded-2xl w-80 py-2 hover:bg-green-500 transition-colors">
                   Verify and Login
                 </button>
+                {tempCode}
                 <button
                     onClick={() => setIsCodeSent(false)}
                     className="text-sm text-gray-400 underline mt-2 hover:text-white"
