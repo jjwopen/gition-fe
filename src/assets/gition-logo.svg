@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 448">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #ca3927;
+      }
+
+      .cls-2, .cls-3 {
+        fill: #525b55;
+      }
+
+      .cls-4 {
+        fill: #c7ceea;
+      }
+
+      .cls-3 {
+        stroke: #fff;
+        stroke-miterlimit: 10;
+        stroke-width: 5px;
+      }
+
+      .cls-5 {
+        fill: #ffb7b2;
+      }
+    </style>
+  </defs>
+  <g id="Layer_1-2" data-name="Layer 1">
+    <polygon class="cls-2" points="768 0 512 0 256 256 512 256 768 0"/>
+    <polygon class="cls-2" points="256 320 768 320 640 448 128 448 256 320"/>
+    <path class="cls-1" d="M192,320l-128,128H0V192h0c0-50.9,20.24-99.77,56.24-135.76C92.23,20.24,141.1,0,192,0h256l-192,192h-96S288,64,288,64h-96s0,.02,0,.02c-70.22,0-128,57.78-128,128s57.78,128,128,128"/>
+    <line class="cls-3" x1="288" y1="352" x2="672" y2="352"/>
+    <line class="cls-3" x1="256" y1="384" x2="640" y2="384"/>
+    <line class="cls-3" x1="224" y1="416" x2="608" y2="416"/>
+    <polygon class="cls-5" points="592 32 512 32 384 160 464 160 592 32"/>
+    <polygon class="cls-4" points="640 96 560 96 432 224 512 224 640 96"/>
+  </g>
+</svg>

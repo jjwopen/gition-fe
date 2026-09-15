@@ -56,9 +56,12 @@ const Login: React.FC = () => {
 
   return (
       <div id="topContainer" className="flex min-h-dvh w-full items-center justify-center bg-notion text-white">
-        <div id="containerLeft" className="flex w-2/3 h-full bg-red-300">a</div>
+        <div id="containerLeft" className="flex w-2/3 h-full p-5 gap-3">
+          <img src="/src/assets/gition-logo.svg" alt="logo" className="w-1/3 h-auto" />
+          <img src="/src/assets/gition-text.png" alt="text" className="w-2/3 h-auto" />
+        </div>
         <div id="containerRight"
-             className="flex flex-col items-center justify-center gap-3 p-3 w-1/3 h-full text-2xl bg-gray-800">
+             className="flex flex-col items-center justify-center gap-3 mx-6 w-1/3 h-full text-2xl border-l-2">
 
           {!isCodeSent ? (
               <>
